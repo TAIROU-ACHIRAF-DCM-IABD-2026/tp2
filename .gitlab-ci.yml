@@ -1,0 +1,67 @@
+image: python:3.12
+
+stages:
+  - init
+  - test
+  - version
+  - build
+
+init:
+  stage: init
+  script:
+    - pip install -r requirements.txt
+    - python --version
+
+test:
+  stage: test
+  script:
+    - pip install -r requirements.txt
+    - python -m unittest test_version.py
+  only:
+    - branches
+
+bump_version:
+  stage: version
+  before_script:
+    - pip install -r requirements.txt
+    - git config user.name "GitLab CI"
+    - git config user.email "ci@gitlab.com"
+  script:
+    - |
+      if [[ "$CI_COMMIT_MESSAGE" == *"[major]"* ]]; then
+        bump2version major
+      elif [[ "$CI_COMMIT_MESSAGE" == *"[minor]"* ]]; then
+        bump2version minor
+      else
+        bump2version patch 
+      fi
+    - git push https://oauth2:${CI_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git HEAD:develop --tags
+  only:
+    - develop
+  except:
+    variables:
+      - $CI_COMMIT_MESSAGE =~ /bump version/
+
+build_dev:
+  stage: build
+  script:
+    - pip install -r requirements.txt
+    - pyinstaller --onefile --name semver-demo-dev demo.py
+  artifacts:
+    paths:
+      - dist/semver-demo-dev
+    expire_in: 1 week
+  only:
+    - develop
+
+build_prod:
+  stage: build
+  script:
+    - pip install -r requirements.txt
+    - pyinstaller --onefile --name semver-demo demo.py
+  artifacts:
+    paths:
+      - dist/semver-demo
+    expire_in: 1 month
+  only:
+    - prod
